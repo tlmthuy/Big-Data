@@ -1,65 +1,94 @@
-
 # Session-Based Recommendation Demo
 
 React + Vite demo for session-based next-item recommendation.
 
-Status: draft UI with toy data, accepted for integration on 20/11/2026.
-The display protocol below describes the intended behavior; known unavailable-model
-and data-validation issues remain. See [TODO.md](TODO.md) for the
-review findings, TV2 dependencies and checks required before UI acceptance.
+**Hosted demo:** https://demo-big-data.onrender.com/
+
+**Status:** final demo, synced on 28/11/2026. The app replays saved outputs from
+the official TV2 release `tv2-20261124`. It does **not** run live inference.
+
+## What the demo shows
+
+The app has three views. Each view has its own URL hash, so links and the
+back button work.
+
+| View | Hash | Content |
+| --- | --- | --- |
+| Recommendations | `#recommendation` | Real E1 test predictions for **Popularity, GRU and XLNet** (10% subset, test partition 7). Shows 30 of the 1,337 test sessions. |
+| Dataset | `#dataset` | Population, cleaning, subsets, 5V, splits, pipeline and caveats. |
+| Experiments | `#experiments/e1` … `#experiments/e5` | Official E1–E5 results from release `tv2-20261124`. |
+
+Presenter mode: use the toggle in the header, or open `?present=1`.
+
+### How the 30 sessions are chosen
+
+Sessions are ordered by the SHA-256 of `"1:<user_session>"` (seed 1), and the
+first 30 are kept. The same 30 sessions are used for all three models. The rule
+uses only the session ID, so the selection does not depend on whether a model
+hits or misses.
+
+## Display protocol
+
+- The history is the session **prefix** after the target is removed.
+- The actual next item is always shown in a separate card, even when it is
+  outside the Top-20. The page states "Hit — ranked N of 20" or a miss.
+- Changing model keeps the selected session, subset, split and candidate
+  catalog unchanged (63,398 items, same catalog SHA-256 for all three runs).
+- Product IDs are shown as original IDs. Product cards show brand, category
+  and price from `product-info.json`. Product names are not available.
+- Items that already appear in the history are **not** removed from the
+  recommendations, because a returning item can be a valid target (`A → B → A`).
+- Per-item scores were not exported, so there is no Score column.
+- The E1 strip below the list shows the official full-test result
+  (1,337 sessions). It is not recomputed on the 30-session sample.
+
+## Data files (`public/`)
+
+| File | Content |
+| --- | --- |
+| `demo-data.json` | Real E1 predictions: 3 runs (`e1-popularity-010`, `e1-gru-010`, `e1-xlnet-010`), 30 sessions each, with run IDs and checksums. |
+| `official-results.json` | E1–E5 results from release `tv2-20261124`, confirmed by TV2. |
+| `dataset-overview.json` | Dataset and subset statistics for the Dataset view. |
+| `product-info.json` | Brand, category and price for the products shown. |
+| `sample-predictions.csv` | The same predictions in CSV form. |
+
+Every number on screen comes from these files. The app does not compute
+metrics itself.
 
 ## Run locally
 
 ```bash
 cd app
 npm install
-npm run dev
+npm run dev        # start Vite and open the printed URL
+npm run build      # production build
+npm test           # unit tests
+npm run test:e2e   # browser checks (Playwright)
 ```
 
-Open the URL printed by Vite. Use `npm run build` to create a production build.
+## Rebuilding the data
 
-## Display protocol
+The scripts in `scripts/` read the team repo and a local `../tv4-real-bundle/`
+folder, then write the JSON files in `public/`.
 
-- The history is the session **prefix** after the target is removed.
-- The actual next item is always shown as a separate ground-truth card, even when it is outside Top-20.
-- Changing model keeps the selected session, subset, split and candidate catalog unchanged.
-- Product IDs are shown as original IDs. The demo does not remove items that already appear in the history.
-- The bundled JSON is TV2 toy output, not an E1 benchmark or real-data result.
+- `../tv4-real-bundle/` holds the delivered real E1 predictions and catalog.
+  It stays **outside Git** and must never be committed.
+- `export_demo_data.py` verifies each run's catalog by SHA-256 and maps
+  prefix, target and Top-20 to original product IDs. It keeps the ranking
+  order exactly as delivered.
+- Never replace real predictions with toy data.
 
-## Prediction data
+See [docs/DEMO_DAY.md](docs/DEMO_DAY.md) and [docs/SYNC.md](docs/SYNC.md) for
+the full steps.
 
-From the repository root, run the existing Popularity CLI on the toy sessions.
-This writes `predictions.jsonl` and `metrics.json` to a new directory. Change
-both the run ID and output directory for a repeat run.
+## Toy samples
 
-```bash
-python3 -m evaluation.run_popularity \
-  --sessions evaluation/tests/fixtures/sessions.jsonl \
-  --catalog evaluation/tests/fixtures/catalog.json \
-  --train-through 1 --subset toy --run-id tv4-local-toy \
-  --output metrics/local/tv4-local-toy
-```
+The files in [samples/](samples/README.md) are **toy format examples**, not
+benchmark results. They are kept only to document the output format.
 
-Convert the ranked predictions into the file that React loads at
-`/demo-data.json`. The exporter preserves the published ranking order, verifies
-the run's catalog checksum, and maps prefix, target and Top-20 to original
-product IDs. It includes all 23 toy catalog entries.
+## Related documents
 
-```bash
-python3 -m app.export_demo_data \
-  --run-dir metrics/local/tv4-local-toy \
-  --catalog evaluation/tests/fixtures/catalog.json \
-  --output app/public/demo-data.json
-```
-
-To reproduce the bundled file from the checked-in TV2 output, use
-`--run-dir metrics/tv2-toy-day1` in the export command. Start the UI using
-[Run locally](#run-locally) and select `rank1`, `rank20`, or `miss` to see the
-mapped history, target, and rankings.
-
-GRU and XLNet are shown as unavailable. See the [output contract](output_contract.md)
-for the reviewed offline fields and the pending production handoff decisions.
-
-## Approved prediction samples
-
-See [samples/README.md](samples/README.md), [JSON](samples/demo-data.json) and [CSV](samples/sample-predictions.csv). TV2 format confirmation was reported by the project owner; these are toy samples, separate from the draft UI fixture.
+- [docs/DEMO_DAY.md](docs/DEMO_DAY.md): checklist and live walkthrough
+- [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md): presentation script
+- [output_contract.md](output_contract.md) and [docs/data_contract.md](docs/data_contract.md): data formats
+- [TODO.md](TODO.md): open items
